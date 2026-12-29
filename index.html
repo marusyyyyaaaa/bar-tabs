@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Столики</title>
-<meta name="theme-color" content="#1f4a3a">
+<meta name="theme-color" content="#1b3553">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{
   color-scheme:light dark;
-  --bg:#eceff0; --card:#fff; --ink:#17231f; --mute:#5a6863; --line:#d3dad7;
-  --leaf:#1f4a3a; --on-leaf:#fff; --flower:#d9ddfb; --on-flower:#282f78; --danger:#a5312a;
+  --bg:#f7f3f0; --card:#fffdfb; --ink:#1d2a3c; --mute:#626a78; --line:#e2d9d3;
+  --leaf:#1b3553; --on-leaf:#fdf3ec; --flower:#f8d5c4; --on-flower:#6b2318; --danger:#a82a22;
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#101714; --card:#1a2420; --ink:#e9efec; --mute:#9eada7; --line:#2f3c36;
-  --leaf:#8fd0b0; --on-leaf:#0d241a; --flower:#3a4192; --on-flower:#eceeff; --danger:#f19a92;
+  --bg:#1a1110; --card:#2a1b18; --ink:#fbeee6; --mute:#c2a89d; --line:#46302a;
+  --leaf:#f6c6ae; --on-leaf:#3a140d; --flower:#274b74; --on-flower:#ffe9dc; --danger:#ff9d8e;
 }}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -204,7 +204,7 @@ $('share').onclick=async()=>{
   try{await navigator.clipboard.writeText(link);toast('Ссылка скопирована. Кто её откроет, сможет менять счета и меню')}
   catch(e){form('Ссылка для своих',[{k:'l',label:'Скопируйте и отправьте',value:link}],'Готово',()=>{})}
 };
-const money=c=>(c/100).toLocaleString('ru-RU',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+' €';
+const money=c=>(c/100).toLocaleString('ru-RU',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+'\u00a0€';
 const cents=s=>{s=String(s).trim().replace(',','.');return /^\d{1,5}(\.\d{1,2})?$/.test(s)?Math.round(+s*100):null};
 const plain=c=>String(c/100).replace('.',',');
 const total=t=>t.lines.reduce((s,l)=>s+l.price*l.qty,0);
