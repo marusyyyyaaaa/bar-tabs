@@ -97,7 +97,7 @@ label.check input{width:22px;height:22px;flex:none;accent-color:var(--leaf)}
 <script>
 'use strict';
 // Адрес базы Firebase. Пусто — приложение работает только на одном устройстве.
-const DB='';
+const DB='https://bar-tabs-2ed8c-default-rtdb.europe-west1.firebasedatabase.app';
 const $=id=>document.getElementById(id);
 const uid=()=>'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 // Все цены хранятся в центах. shelf: price — это плата за открытие, цена бутылки вводится при заказе.
