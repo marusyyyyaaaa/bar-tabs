@@ -82,15 +82,41 @@ label.check input{width:22px;height:22px;flex:none;accent-color:var(--leaf)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(98px + env(safe-area-inset-bottom));z-index:3;display:flex;align-items:center;gap:6px;background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 6px 4px 16px;width:max-content;max-width:calc(100vw - 24px)}
 #toast button{min-height:44px;padding:0 12px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media(min-width:820px){main{grid-template-columns:1.35fr 1fr;align-items:start;gap:36px}#tabs{flex-wrap:wrap;max-width:1080px;margin:auto}}
+#views{max-width:1080px;margin:0 auto;padding:12px 14px 0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#views .plain{min-height:44px;padding:0 13px;background:var(--card);font-weight:600}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:3px}
+.seg button{min-height:38px;padding:0 13px;border-radius:9px;flex:1}
+.seg button[aria-pressed=true]{background:var(--leaf);color:var(--on-leaf);font-weight:600}
+#stats{max-width:680px;margin:0 auto;padding:18px 14px}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
+.nav b{text-align:center}
+.nav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px}
+.nav button:disabled{opacity:.35;cursor:default}
+.big{font-size:46px;font-weight:750;line-height:1.1;margin:10px 0 4px}
+.sub{color:var(--mute);margin:0}
+#stats h2{margin:28px 0 8px;font-size:18px}
+.bar{display:grid;grid-template-columns:86px 1fr 88px;align-items:center;gap:10px;width:100%;min-height:44px;padding:0;text-align:left}
+.bar span:last-child{text-align:right;font-weight:600}
+.bar i{display:block;height:16px;border-radius:0 4px 4px 0;background:var(--leaf);min-width:2px}
+.bar:hover i{opacity:.8}
+.bar[disabled]{cursor:default;color:var(--mute)}
+.bar[disabled] i{visibility:hidden}
+.sold{width:100%;border-collapse:collapse}
+.sold th{font-size:14px;font-weight:600;color:var(--mute);text-align:right;padding:4px 0}
+.sold td{border-top:1px solid var(--line);padding:10px 0;text-align:right;white-space:nowrap}
+.sold :is(td,th):first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
+.sold :is(td,th)+:is(td,th){padding-left:14px}
 </style>
 </head>
 <body>
 <header><nav id="tabs" aria-label="Открытые счета"></nav></header>
 <div id="sync" hidden><span id="syncText" role="status"></span><button class="link" id="share">Поделиться</button></div>
+<div id="views"><div class="seg" role="group" aria-label="Раздел"><button id="vBills">Счета</button><button id="vStats">Статистика</button></div><button class="plain" id="today">Тотал за день</button></div>
 <main>
   <section id="menu"><div class="head"><h2>Меню</h2><button class="link" id="edit"></button></div><div id="items"></div></section>
   <section id="bill"><div id="check"></div><details id="closed"><summary></summary><div id="history"></div></details></section>
 </main>
+<section id="stats" hidden></section>
 <footer id="bar"><div><button id="sum" aria-label="Показать счёт"></button><button class="primary" id="pay"></button></div></footer>
 <div id="toast" role="status" hidden></div>
 <dialog id="dlg"></dialog>
@@ -118,6 +144,7 @@ const code=DB?hashCode()||store.get('bar-tabs-code'):null;
 if(code){store.set('bar-tabs-code',code);if(!hashCode())history.replaceState(null,'','#k='+code)}
 const KEY='bar-tabs-v2'+(code?':'+code:'');
 let dev=store.get('bar-tabs-dev'); if(!dev){dev=uid();store.set('bar-tabs-dev',dev)}
+let view='bills', period='day', at=null, arch={}, archState='', archKey='';
 let tree, pending={}, cur=null, state, editing=false, toastTimer, status='wait', source, sending=false, retry, warned=false;
 
 function put(root,path,value){
@@ -237,7 +264,7 @@ function render(){
   if(!current()) cur=state.tabs[0]?.id??null;
   const t=current(), strip=$('tabs'), x=strip.scrollLeft;
   strip.replaceChildren(el('button',{className:'tab new',onclick:()=>tabForm()},'+ Новый'),
-    ...state.tabs.map(o=>{const b=el('button',{className:'tab','aria-pressed':String(o===t),onclick:()=>{cur=o.id;save()}},el('b',{},o.name),el('span',{className:'num'},money(total(o))));return b}));
+    ...state.tabs.map(o=>{const b=el('button',{className:'tab','aria-pressed':String(o===t),onclick:()=>{cur=o.id;view='bills';save()}},el('b',{},o.name),el('span',{className:'num'},money(total(o))));return b}));
   strip.scrollLeft=x;
 
   $('edit').textContent=editing?'Готово':'Изменить меню';
@@ -263,7 +290,8 @@ function render(){
       el('div',{className:'qty'},el('button',{'aria-label':'Убрать один: '+l.name,onclick:()=>change(t,l,-1)},'−'),el('span',{className:'num'},String(l.qty)),el('button',{'aria-label':'Добавить один: '+l.name,onclick:()=>change(t,l,1)},'+')),
       el('strong',{className:'num'},money(l.price*l.qty))));
   }
-  $('bar').hidden=!t;
+  renderStats();
+  $('bar').hidden=!t||view!=='bills';
   if(t){
     $('sum').replaceChildren(el('small',{},t.name.length>22?t.name.slice(0,21)+'…':t.name),el('span',{className:'num'},money(total(t))));
     $('pay').textContent=t.lines.length?'Оплачено, закрыть':'Убрать столик';
@@ -314,6 +342,87 @@ function reopen(id){
   if(code){c[`tabs/${id}/arch`]=null;c[`@${day(t.closedAt)}/${id}`]=record(t,true)}
   cur=id; write(c);
 }
+/* Статистика: архив из базы плюс закрытые счета, которые сейчас есть на телефоне (они свежее). */
+const date=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
+const shift=(k,n)=>{const d=date(k);d.setDate(d.getDate()+n);return ymd(d)};
+const word=(n,a,b,c)=>n+' '+(n%10===1&&n%100!==11?a:n%10>1&&n%10<5&&(n%100<10||n%100>20)?b:c);
+function range(){
+  const d=date(at);
+  if(period==='week'){const a=shift(at,-((d.getDay()+6)%7));return [a,shift(a,6)]}
+  if(period==='month') return [ymd(new Date(d.getFullYear(),d.getMonth(),1)),ymd(new Date(d.getFullYear(),d.getMonth()+1,0))];
+  return [at,at];
+}
+function records(a,b){
+  const local=new Set([...state.closed,...state.tabs].map(t=>t.id)), out=[];
+  for(const t of state.closed){const k=day(t.closedAt);if(k>=a&&k<=b) out.push({day:k,total:total(t),items:t.lines.map(l=>({name:l.name,qty:l.qty,sum:l.price*l.qty}))})}
+  for(const k in arch) if(k>=a&&k<=b) for(const id in arch[k]){
+    const r=arch[k][id]; if(local.has(id)||!r||r.reopened) continue;
+    out.push({day:k,total:Math.round(r.total*100),items:Object.values(r.items||{}).map(i=>({name:i.name,qty:i.qty,sum:Math.round(i.sum*100)}))});
+  }
+  return out;
+}
+async function loadArchive(a,b){
+  const key=[a,b,state.closed.length].join(); if(!code||key===archKey) return; archKey=key;
+  let got=null, st='off';
+  try{
+    const r=await fetch(`${DB}/archive/${code}.json?orderBy=${encodeURIComponent('"$key"')}&startAt=${encodeURIComponent(`"${a}"`)}&endAt=${encodeURIComponent(`"${b}"`)}`);
+    if(r.ok){got=await r.json()||{};st='ok'} else if(r.status===401||r.status===403) st='denied';
+  }catch(e){}
+  if(archKey!==key) return;
+  if(got) Object.assign(arch,got);
+  archState=st; if(st==='off') archKey=''; render();
+}
+function sumUp(rs){return rs.reduce((s,r)=>s+r.total,0)}
+function renderStats(){
+  const on=view==='stats', box=$('stats');
+  $('vBills').setAttribute('aria-pressed',!on); $('vStats').setAttribute('aria-pressed',on);
+  document.querySelector('main').hidden=on; box.hidden=!on; if(!on) return;
+  const now=day(Date.now()); at??=now;
+  const [a,b]=range(), rs=records(a,b), sumAll=sumUp(rs), go=n=>{
+    if(period==='month'){const d=date(at);at=ymd(new Date(d.getFullYear(),d.getMonth()+n,1))} else at=shift(at,n*(period==='week'?7:1));
+    if(at>now) at=now; openStats();
+  };
+  const f=(k,o)=>date(k).toLocaleDateString('ru-RU',o), dm={day:'numeric',month:'long'};
+  const title=period==='day'?(a===now?'Сегодня, ':a===shift(now,-1)?'Вчера, ':'')+f(a,{...dm,weekday:'short'}):period==='week'?f(a,{day:'numeric',month:'short'})+' – '+f(b,{day:'numeric',month:'short'}):f(a,{month:'long',year:'numeric'});
+  box.replaceChildren(
+    el('div',{className:'seg'},...[['day','День'],['week','Неделя'],['month','Месяц']].map(([k,n])=>el('button',{'aria-pressed':String(period===k),onclick:()=>{period=k;openStats()}},n))),
+    el('div',{className:'nav'},el('button',{'aria-label':'Раньше',onclick:()=>go(-1)},'‹'),el('b',{},title),el('button',{'aria-label':'Позже',disabled:b>=now,onclick:()=>go(1)},'›')),
+    el('div',{className:'big num'},money(sumAll)),
+    el('p',{className:'sub'},rs.length?word(rs.length,'оплаченный счёт','оплаченных счёта','оплаченных счетов')+', в среднем '+money(Math.round(sumAll/rs.length)):'Оплаченных счетов нет'));
+  if(archState==='off') box.append(el('p',{className:'danger'},'Нет связи: посчитано только по счетам на этом телефоне'));
+  if(archState==='denied') box.append(el('p',{className:'sub'},'Посчитано по закрытым счетам, которые есть в истории. Очищенные сюда не входят.'));
+  if(!rs.length) return;
+  if(period!=='day'){
+    const days={}; for(let k=a;k<=b;k=shift(k,1)) if(period==='week') days[k]=0;
+    for(const r of rs) days[r.day]=(days[r.day]||0)+r.total;
+    const max=Math.max(...Object.values(days));
+    box.append(el('h2',{},'По дням'),...Object.keys(days).sort().map(k=>{
+      const i=el('i'); i.style.width=days[k]/max*100+'%';
+      return el('button',{className:'bar',disabled:!days[k],onclick:()=>{period='day';at=k;openStats();scrollTo(0,0)}},el('span',{},f(k,{weekday:'short',day:'numeric',month:period==='week'?undefined:'short'})),el('span',{},i),el('span',{className:'num'},money(days[k])));
+    }));
+  }
+  const by={}; for(const r of rs) for(const i of r.items){const o=by[i.name]??={qty:0,sum:0};o.qty+=i.qty;o.sum+=i.sum}
+  box.append(el('h2',{},'Что продали'),el('table',{className:'sold'},
+    el('thead',{},el('tr',{},el('th',{},'Напиток'),el('th',{},'Штук'),el('th',{},'Сумма'))),
+    el('tbody',{},...Object.entries(by).sort((x,y)=>y[1].qty-x[1].qty||y[1].sum-x[1].sum).map(([n,o])=>el('tr',{},el('td',{},n),el('td',{className:'num'},String(o.qty)),el('td',{className:'num'},money(o.sum)))))));
+  // Кто-то закрыл счёт или очистил историю, пока экран открыт.
+  if(archState==='ok') loadArchive(a,b);
+}
+function openStats(){view='stats';at??=day(Date.now());render();loadArchive(...range())}
+$('vStats').onclick=()=>{at=day(Date.now());openStats();scrollTo(0,0)};
+$('vBills').onclick=()=>{view='bills';render();scrollTo(0,0)};
+$('today').onclick=async()=>{
+  const k=day(Date.now()), d=$('dlg');
+  await loadArchive(k,k);
+  const rs=records(k,k), open=state.tabs.filter(t=>t.lines.length);
+  const body=el('div',{},el('h2',{},'Тотал за '+date(k).toLocaleDateString('ru-RU',{day:'numeric',month:'long'})),
+    el('div',{className:'big num'},money(sumUp(rs))),el('p',{className:'sub'},word(rs.length,'оплаченный счёт','оплаченных счёта','оплаченных счетов')));
+  if(open.length) body.append(el('p',{},`Ещё не оплачено: ${money(open.reduce((s,t)=>s+total(t),0))}, ${word(open.length,'счёт','счёта','счетов')}`));
+  if(code&&archState==='off') body.append(el('p',{className:'danger'},'Нет связи: счетов с других телефонов может не хватать'));
+  if(archState==='denied') body.append(el('p',{className:'sub'},'Без счетов, очищенных из истории.'));
+  body.append(el('div',{className:'acts'},el('button',{className:'primary',onclick:()=>d.close()},'Закрыть'),el('button',{className:'plain',onclick:()=>{d.close();period='day';at=k;openStats()}},'Подробнее')));
+  d.replaceChildren(body); if(!d.open) d.showModal();
+};
 async function hash(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code+':'+v));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function askClear(){
   if(!code) return clearHistory();
@@ -345,7 +454,7 @@ function tabForm(t,then){
   form(t?'Изменить столик':'Новый счёт',[{k:'n',label:'Столик или имя',value:t?.name,max:40}],t?'Сохранить':'Открыть',v=>{
     const name=v.n.trim(); if(!name) return ['n','Впишите столик или имя'];
     if(state.tabs.some(o=>o!==t&&o.name.toLowerCase()===name.toLowerCase())) return ['n','Такой счёт уже открыт'];
-    if(t) write({[`tabs/${t.id}/name`]:name}); else{cur=uid();$('tabs').scrollLeft=0;write({[`tabs/${cur}/name`]:name,[`tabs/${cur}/created`]:Date.now()})}
+    if(t) write({[`tabs/${t.id}/name`]:name}); else{cur=uid();view='bills';$('tabs').scrollLeft=0;write({[`tabs/${cur}/name`]:name,[`tabs/${cur}/created`]:Date.now()})}
     if(then) then();
   });
 }
