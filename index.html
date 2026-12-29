@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Столики</title>
+<meta name="theme-color" content="#1f4a3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#eceff0; --card:#fff; --ink:#17231f; --mute:#5a6863; --line:#d3dad7;
+  --leaf:#1f4a3a; --on-leaf:#fff; --flower:#d9ddfb; --on-flower:#282f78; --danger:#a5312a;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#101714; --card:#1a2420; --ink:#e9efec; --mute:#9eada7; --line:#2f3c36;
+  --leaf:#8fd0b0; --on-leaf:#0d241a; --flower:#3a4192; --on-flower:#eceeff; --danger:#f19a92;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--on-flower);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 0 10px}
+#tabs{display:flex;gap:8px;overflow-x:auto;padding:3px 14px;scrollbar-width:none}
+#tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;min-width:92px;max-width:180px;min-height:56px;text-align:left;padding:8px 13px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.tab b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab span{color:var(--mute);font-size:14px}
+.tab[aria-pressed=true]{background:var(--flower);color:var(--on-flower);border-color:var(--on-flower)}
+.tab[aria-pressed=true] span{color:inherit}
+.tab.new{background:var(--leaf);color:var(--on-leaf);border-color:transparent;font-weight:650}
+main{max-width:1080px;margin:0 auto;padding:16px 14px;display:grid;gap:26px}
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+h1,h2{font-size:21px;line-height:1.2;margin:0;overflow-wrap:anywhere}
+h3{font-size:14px;font-weight:600;color:var(--mute);margin:14px 0 7px}
+.link{min-height:44px;padding:0 8px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;flex:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+.item{position:relative;min-height:62px;padding:9px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:3px}
+.item b{font-weight:600;overflow-wrap:anywhere;padding-right:24px}
+.item span{color:var(--mute);font-size:15px}
+.item:active{background:var(--flower)}
+.item i{position:absolute;top:7px;right:7px;min-width:25px;height:25px;padding:0 6px;border-radius:13px;background:var(--flower);color:var(--on-flower);font:700 14px/25px system-ui,sans-serif;text-align:center}
+.item.add,.editing .item{border-style:dashed;border-color:var(--mute)}
+.item.add{justify-content:center;color:var(--mute);background:none}
+.row{display:grid;grid-template-columns:1fr auto 74px;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.row small{display:block;color:var(--mute);font-size:14px}
+.row>div:first-child{overflow-wrap:anywhere;min-width:0}
+.row>strong{text-align:right}
+.qty{display:flex;align-items:center}
+.qty button{width:44px;height:44px;border-radius:50%;background:var(--card);border:1px solid var(--line);font-size:22px;line-height:1}
+.qty span{min-width:34px;text-align:center;font-weight:700}
+.empty{color:var(--mute);margin:8px 0}
+.done{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.done>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.done small{display:block;color:var(--mute)}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute)}
+summary::before{content:"▸";margin-right:8px}
+details[open] summary::before{content:"▾"}
+footer{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom));z-index:2}
+footer>div{max-width:1052px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:14px}
+#sum{font-size:30px;font-weight:750;line-height:1.1;text-align:left;padding:0}
+#sum small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+.primary{min-height:52px;padding:0 22px;border-radius:12px;background:var(--leaf);color:var(--on-leaf);font-weight:650}
+.plain{min-height:52px;padding:0 16px;border-radius:12px;border:1px solid var(--line)}
+.danger{color:var(--danger)}
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);padding:20px;width:min(420px,calc(100vw - 24px));margin-top:9vh}
+dialog::backdrop{background:#0009}
+dialog h2{margin-bottom:14px}
+label{display:block;margin:0 0 13px;color:var(--mute);font-size:14px}
+label input:not([type=checkbox]){display:block;width:100%;height:50px;margin-top:5px;padding:0 13px;font-size:18px;border-radius:11px;border:1px solid var(--mute);background:var(--bg);color:var(--ink)}
+label.check{display:flex;gap:10px;align-items:center;min-height:44px}
+label.check input{width:22px;height:22px;flex:none;accent-color:var(--leaf)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.acts .primary{flex:1}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(98px + env(safe-area-inset-bottom));z-index:3;display:flex;align-items:center;gap:6px;background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 6px 4px 16px;width:max-content;max-width:calc(100vw - 24px)}
+#toast button{min-height:44px;padding:0 12px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media(min-width:820px){main{grid-template-columns:1.35fr 1fr;align-items:start;gap:36px}#tabs{flex-wrap:wrap;max-width:1080px;margin:auto}}
+</style>
+</head>
+<body>
+<header><nav id="tabs" aria-label="Открытые счета"></nav></header>
+<main>
+  <section id="menu"><div class="head"><h2>Меню</h2><button class="link" id="edit"></button></div><div id="items"></div></section>
+  <section id="bill"><div id="check"></div><details id="closed"><summary></summary><div id="history"></div></details></section>
+</main>
+<footer id="bar"><div><button id="sum" aria-label="Показать счёт"></button><button class="primary" id="pay"></button></div></footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<script>
+'use strict';
+const KEY='bar-tabs-v1', $=id=>document.getElementById(id);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+// Все цены хранятся в центах. shelf: price — это плата за открытие, цена бутылки вводится при заказе.
+const START=[
+  ['Вино','Вино, бокал',450],['Вино','Бутылка вина',600,true],
+  ['Шоты','Шот',400],['Шоты','Гленморанж',500],['Шоты','Блэк лейбл',500],
+  ['Коктейли','Апероль',900],['Коктейли','Джин-тоник',900],
+  ['Без алкоголя','Лимонад',300],['Без алкоголя','Сок персиковый',300],['Без алкоголя','Кофе',250],
+].map(([cat,name,price,shelf],i)=>({id:'m'+i,cat,name,price,shelf:!!shelf}));
+
+let state, editing=false, toastTimer;
+function load(){
+  try{const s=JSON.parse(localStorage.getItem(KEY)); if(s&&Array.isArray(s.menu)&&Array.isArray(s.tabs)&&Array.isArray(s.closed)) return s;}catch(e){}
+  return {menu:START.map(x=>({...x})),tabs:[],closed:[],cur:null};
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state))}
+  catch(e){toast('Не удалось сохранить: память браузера недоступна')}
+  render();
+}
+const money=c=>(c/100).toLocaleString('ru-RU',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})+' €';
+const cents=s=>{s=String(s).trim().replace(',','.');return /^\d{1,5}(\.\d{1,2})?$/.test(s)?Math.round(+s*100):null};
+const plain=c=>String(c/100).replace('.',',');
+const total=t=>t.lines.reduce((s,l)=>s+l.price*l.qty,0);
+const current=()=>state.tabs.find(t=>t.id===state.cur);
+function el(tag,props={},...kids){const n=document.createElement(tag);for(const k in props){if(k.startsWith('aria-'))n.setAttribute(k,props[k]);else n[k]=props[k]}n.append(...kids);return n}
+
+function render(){
+  if(!current()) state.cur=state.tabs[0]?.id??null;
+  const t=current(), strip=$('tabs'), x=strip.scrollLeft;
+  strip.replaceChildren(el('button',{className:'tab new',onclick:()=>tabForm()},'+ Новый'),
+    ...state.tabs.map(o=>{const b=el('button',{className:'tab','aria-pressed':String(o===t),onclick:()=>{state.cur=o.id;save()}},el('b',{},o.name),el('span',{className:'num'},money(total(o))));return b}));
+  strip.scrollLeft=x;
+
+  $('edit').textContent=editing?'Готово':'Изменить меню';
+  const box=$('items'); box.className=editing?'editing':''; box.replaceChildren();
+  if(editing) box.append(el('p',{className:'empty'},'Нажмите на напиток, чтобы изменить название или цену.'));
+  for(const cat of [...new Set(state.menu.map(m=>m.cat))]){
+    box.append(el('h3',{},cat),el('div',{className:'grid'},...state.menu.filter(m=>m.cat===cat).map(m=>{
+      const n=t?t.lines.filter(l=>l.item===m.id).reduce((s,l)=>s+l.qty,0):0;
+      const b=el('button',{className:'item',onclick:()=>editing?itemForm(m):order(m)},el('b',{},m.name),el('span',{className:'num'},m.shelf?'полка + '+money(m.price):money(m.price)));
+      if(n&&!editing) b.append(el('i',{},String(n)));
+      return b;
+    })));
+  }
+  box.append(el('h3',{},'Нет в списке?'),el('div',{className:'grid'},el('button',{className:'item add',onclick:()=>itemForm()},'+ Добавить напиток')));
+
+  const c=$('check'); c.replaceChildren();
+  if(!t) c.append(el('div',{className:'head'},el('h1',{},'Нет открытых счетов')),el('p',{className:'empty'},'Нажмите «+ Новый» и впишите столик или имя гостя.'));
+  else{
+    c.append(el('div',{className:'head'},el('h1',{},t.name),el('button',{className:'link',onclick:()=>tabForm(t)},'Изменить')));
+    if(!t.lines.length) c.append(el('p',{className:'empty'},'Пока пусто. Нажимайте на напитки в меню.'));
+    for(const l of t.lines) c.append(el('div',{className:'row'},
+      el('div',{},l.name,el('small',{},l.note||money(l.price))),
+      el('div',{className:'qty'},el('button',{'aria-label':'Убрать один: '+l.name,onclick:()=>change(t,l,-1)},'−'),el('span',{className:'num'},String(l.qty)),el('button',{'aria-label':'Добавить один: '+l.name,onclick:()=>change(t,l,1)},'+')),
+      el('strong',{className:'num'},money(l.price*l.qty))));
+  }
+  $('bar').hidden=!t;
+  if(t){
+    $('sum').replaceChildren(el('small',{},t.name.length>22?t.name.slice(0,21)+'…':t.name),el('span',{className:'num'},money(total(t))));
+    $('pay').textContent=t.lines.length?'Оплачено, закрыть':'Убрать столик';
+  }
+  $('closed').hidden=!state.closed.length;
+  $('closed').firstElementChild.textContent='Закрытые счета: '+state.closed.length;
+  $('history').replaceChildren(...state.closed.map(o=>el('div',{className:'done'},
+    el('div',{},o.name+' · ',el('span',{className:'num'},money(total(o))),el('small',{},new Date(o.closedAt).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+o.lines.map(l=>l.name+' × '+l.qty).join(', '))),
+    el('button',{className:'link',onclick:()=>reopen(o.id)},'Вернуть'))),
+    el('button',{className:'link danger',onclick:()=>{const old=state.closed;state.closed=[];save();toast('История очищена','Отменить',()=>{state.closed=[...state.closed,...old];save()})}},'Очистить историю'));
+}
+
+function put(t,m,price,note){
+  // Цена фиксируется в момент заказа: правка меню не меняет уже заказанное.
+  const l=t.lines.find(l=>l.item===m.id&&l.price===price&&l.name===m.name);
+  if(l) l.qty++; else t.lines.push({item:m.id,name:m.name,price,note:note||'',qty:1});
+  save();
+}
+function order(m){
+  const t=current();
+  if(!t) return tabForm(null,()=>order(m));
+  if(!m.shelf) return put(t,m,m.price);
+  form(m.name,[{k:'p',label:'Цена на полке, €',mode:'decimal'}],'Добавить в счёт',v=>{
+    const p=cents(v.p); if(p===null) return ['p','Введите цену, например 18 или 18,50'];
+    put(t,m,p+m.price,`${money(p)} + открытие ${money(m.price)}`);
+  });
+}
+function change(t,l,d){
+  l.qty+=d;
+  if(l.qty<1){const i=t.lines.indexOf(l);t.lines.splice(i,1);save();toast(l.name+': убрано из счёта','Отменить',()=>{const o=state.tabs.find(x=>x.id===t.id);if(o){l.qty=1;o.lines.splice(i,0,l);save()}})}
+  else save();
+}
+$('pay').onclick=()=>{
+  const t=current(); if(!t) return;
+  state.tabs=state.tabs.filter(o=>o!==t); state.cur=null;
+  if(t.lines.length){t.closedAt=Date.now();state.closed.unshift(t);state.closed.length=Math.min(state.closed.length,300)}
+  save(); scrollTo(0,0);
+  if(t.lines.length) toast(`${t.name}: закрыт, ${money(total(t))}`,'Вернуть',()=>reopen(t.id));
+};
+function reopen(id){
+  const t=state.closed.find(o=>o.id===id); if(!t) return;
+  state.closed=state.closed.filter(o=>o!==t); delete t.closedAt; state.tabs.push(t); state.cur=t.id; save();
+}
+$('edit').onclick=()=>{editing=!editing;render()};
+$('sum').onclick=()=>{const y=$('bill').getBoundingClientRect().top+scrollY-document.querySelector('header').offsetHeight-8;scrollTo({top:y})};
+
+function tabForm(t,then){
+  form(t?'Изменить столик':'Новый счёт',[{k:'n',label:'Столик или имя',value:t?.name,max:40}],t?'Сохранить':'Открыть',v=>{
+    const name=v.n.trim(); if(!name) return ['n','Впишите столик или имя'];
+    if(state.tabs.some(o=>o!==t&&o.name.toLowerCase()===name.toLowerCase())) return ['n','Такой счёт уже открыт'];
+    if(t) t.name=name; else{const o={id:uid(),name,lines:[]};state.tabs.unshift(o);state.cur=o.id;$('tabs').scrollLeft=0}
+    save(); if(then) then();
+  });
+}
+function itemForm(m){
+  form(m?'Изменить напиток':'Новый напиток',[
+    {k:'n',label:'Название',value:m?.name,max:50},
+    {k:'p',label:'Цена, € (для бутылки с полки: цена открытия)',value:m?plain(m.price):'',mode:'decimal'},
+    {k:'c',label:'Раздел',value:m?m.cat:'Другое',max:30,list:[...new Set(state.menu.map(x=>x.cat))]},
+    {k:'s',label:'Цену с полки вводить при заказе',check:true,value:m?.shelf},
+  ],'Сохранить',v=>{
+    const name=v.n.trim(), price=cents(v.p);
+    if(!name) return ['n','Впишите название'];
+    if(price===null) return ['p','Введите цену, например 4,5'];
+    const d={name,price,cat:v.c.trim()||'Другое',shelf:v.s};
+    if(m) Object.assign(m,d); else state.menu.push({id:uid(),...d});
+    save(); toast(name+': сохранено в меню');
+  },m&&(()=>{const i=state.menu.indexOf(m);state.menu.splice(i,1);save();toast(m.name+': удалено из меню','Отменить',()=>{state.menu.splice(i,0,m);save()})}));
+}
+function form(title,fields,ok,submit,remove){
+  const d=$('dlg'), ins={}, f=el('form',{noValidate:true},el('h2',{},title));
+  for(const q of fields){
+    const i=ins[q.k]=el('input',{type:q.check?'checkbox':'text',autocomplete:'off'});
+    if(q.check){i.checked=!!q.value;f.append(el('label',{className:'check'},i,q.label));continue}
+    i.value=q.value||''; if(q.max)i.maxLength=q.max; if(q.mode)i.inputMode=q.mode;
+    f.append(el('label',{},q.label,i));
+    if(q.list){f.append(el('datalist',{id:'dl'},...q.list.map(value=>el('option',{value}))));i.setAttribute('list','dl')}
+  }
+  const err=el('div',{className:'danger',role:'alert'});
+  const acts=el('div',{className:'acts'},el('button',{className:'primary'},ok),el('button',{type:'button',className:'plain',onclick:()=>d.close()},'Отмена'));
+  if(remove) acts.append(el('button',{type:'button',className:'plain danger',onclick:()=>{d.close();remove()}},'Удалить'));
+  f.append(err,acts);
+  f.onsubmit=e=>{
+    e.preventDefault(); const v={}; for(const k in ins) v[k]=ins[k].type==='checkbox'?ins[k].checked:ins[k].value;
+    d.close(); const bad=submit(v);
+    if(bad){d.showModal();err.textContent=bad[1];ins[bad[0]].focus()}
+  };
+  d.replaceChildren(f); d.showModal(); ins[fields[0].k].focus();
+}
+function toast(text,label,fn){
+  clearTimeout(toastTimer); const n=$('toast'); n.replaceChildren(el('span',{},text));
+  n.append(el('button',{onclick:()=>{n.hidden=true;fn&&fn()}},label||'Ок')); n.hidden=false;
+  toastTimer=setTimeout(()=>n.hidden=true,label?7000:2500);
+}
+addEventListener('storage',e=>{if(e.key===KEY&&!$('dlg').open){state=load();render()}});
+state=load(); render();
+navigator.storage?.persist?.().catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
