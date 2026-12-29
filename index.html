@@ -144,19 +144,40 @@ function save(){
   refresh();
 }
 function refresh(){
-  let t=JSON.parse(JSON.stringify(tree)); for(const p in pending) t=put(t,p,pending[p]);
+  let t=JSON.parse(JSON.stringify(tree)); for(const p in pending) if(p[0]!=='@') t=put(t,p,pending[p]);
   const list=o=>Object.entries(o||{}).filter(([,x])=>x&&typeof x==='object'&&x.name&&!x.gone).map(([id,x])=>({...x,id}));
   const all=list(t.tabs).map(x=>({...x,all:x.lines||{},lines:Object.entries(x.lines||{}).filter(([,l])=>l&&l.name).map(([key,l])=>({...l,key,qty:sum(l)})).filter(l=>l.qty>0).sort((a,b)=>a.at-b.at||(a.key<b.key?-1:1))}));
   state={
     menu:list(t.menu).sort((a,b)=>a.ord-b.ord||(a.id<b.id?-1:1)),
     tabs:all.filter(x=>!x.closedAt).sort((a,b)=>b.created-a.created),
-    closed:all.filter(x=>x.closedAt).sort((a,b)=>b.closedAt-a.closedAt).slice(0,300),
+    closed:all.filter(x=>x.closedAt).sort((a,b)=>b.closedAt-a.closedAt),
   };
   render();
 }
 const sum=l=>Object.values(l.q||{}).reduce((s,n)=>s+n,0);
 
 const url=()=>`${DB}/bars/${code}.json`;
+// Пути с @ — архив: он лежит в базе отдельно, на телефоны не загружается, удалить его из приложения нельзя.
+const full=p=>p[0]==='@'?`archive/${code}/${p.slice(1)}`:`bars/${code}/${p}`;
+const two=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}`;
+// Смена заканчивается после полуночи: счета, закрытые до 6 утра, относятся к предыдущему дню.
+const day=at=>{const d=new Date(at);if(d.getHours()<6) d.setDate(d.getDate()-1);return ymd(d)};
+function record(t,reopened){
+  const d=new Date(t.closedAt);
+  return {name:t.name,closed:`${ymd(d)} ${two(d.getHours())}:${two(d.getMinutes())}`,total:total(t)/100,reopened,
+    items:t.lines.map(l=>({name:l.name,qty:l.qty,price:l.price/100,sum:l.price*l.qty/100}))};
+}
+// Записывает в архив закрытые счета, которых там нет или которые с тех пор изменились.
+function archive(){
+  if(!code) return;
+  const c={};
+  for(const t of state.closed){
+    const sig=[t.closedAt,t.name,total(t),t.lines.length].join('|');
+    if(t.arch!==sig){c[`@${day(t.closedAt)}/${t.id}`]=record(t,false);c[`tabs/${t.id}/arch`]=sig}
+  }
+  if(Object.keys(c).length) write(c);
+}
 function setStatus(s){if(status!==s){status=s;renderSync()}}
 async function send(){
   if(!code||sending||!Object.keys(pending).length) return renderSync();
@@ -164,12 +185,12 @@ async function send(){
   const batch={...pending}, stop=new AbortController(), timer=setTimeout(()=>stop.abort(),12000);
   let ok=false;
   try{
-    const r=await fetch(url(),{method:'PATCH',body:JSON.stringify(batch),signal:stop.signal});
+    const r=await fetch(DB+'/.json?print=silent',{method:'PATCH',body:JSON.stringify(Object.fromEntries(Object.entries(batch).map(([p,v])=>[full(p),v]))),signal:stop.signal});
     ok=r.ok; if(r.status===401||r.status===403) setStatus('denied');
   }catch(e){}
   clearTimeout(timer); sending=false;
   if(ok){
-    for(const p in batch){tree=put(tree,p,batch[p]);if(pending[p]===batch[p]) delete pending[p]}
+    for(const p in batch){if(p[0]!=='@') tree=put(tree,p,batch[p]);if(pending[p]===batch[p]) delete pending[p]}
     save(); if(Object.keys(pending).length) send();
   }else retry=setTimeout(send,4000);
   renderSync();
@@ -184,6 +205,7 @@ function listen(){
     else for(const k in m.data) tree=put(tree,m.path+'/'+k,m.data[k]);
     if(kind==='put'&&m.path==='/'&&!m.data&&!Object.keys(pending).length) write(Object.fromEntries(START.flatMap(([id,o])=>Object.entries(o).map(([k,v])=>[`menu/${id}/${k}`,v]))));
     else save();
+    archive();
   };
   es.addEventListener('put',e=>on('put',e)); es.addEventListener('patch',e=>on('patch',e));
   es.addEventListener('cancel',()=>{es.close();setStatus('denied')});
@@ -248,10 +270,10 @@ function render(){
   }
   $('closed').hidden=!state.closed.length;
   $('closed').firstElementChild.textContent='Закрытые счета: '+state.closed.length;
-  $('history').replaceChildren(...state.closed.map(o=>el('div',{className:'done'},
+  $('history').replaceChildren(...state.closed.slice(0,300).map(o=>el('div',{className:'done'},
     el('div',{},o.name+' · ',el('span',{className:'num'},money(total(o))),el('small',{},new Date(o.closedAt).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+o.lines.map(l=>l.name+' × '+l.qty).join(', '))),
     el('button',{className:'link',onclick:()=>reopen(o.id)},'Вернуть'))),
-    el('button',{className:'link danger',onclick:clearHistory},'Очистить историю'));
+    el('button',{className:'link danger',onclick:askClear},'Очистить историю'));
 }
 
 const live=id=>state.tabs.find(t=>t.id===id);
@@ -282,16 +304,39 @@ function change(t,l,d){
 $('pay').onclick=()=>{
   const t=current(); if(!t) return;
   cur=null;
-  if(t.lines.length) write({[`tabs/${t.id}/closedAt`]:Date.now()}); else write({[`tabs/${t.id}/gone`]:true});
+  if(t.lines.length) {write({[`tabs/${t.id}/closedAt`]:Date.now()});archive()} else write({[`tabs/${t.id}/gone`]:true});
   scrollTo(0,0);
   if(t.lines.length) toast(`${t.name}: закрыт, ${money(total(t))}`,'Вернуть',()=>reopen(t.id));
 };
-function reopen(id){cur=id;write({[`tabs/${id}/closedAt`]:null})}
+function reopen(id){
+  const t=state.closed.find(o=>o.id===id); if(!t) return;
+  const c={[`tabs/${id}/closedAt`]:null};
+  if(code){c[`tabs/${id}/arch`]=null;c[`@${day(t.closedAt)}/${id}`]=record(t,true)}
+  cur=id; write(c);
+}
+async function hash(v){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code+':'+v));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function askClear(){
+  if(!code) return clearHistory();
+  const check=()=>form('Очистить историю',[{k:'c',label:'Код для удаления',mode:'numeric',max:20}],'Очистить у всех',async v=>{
+    if(await hash(v.c.trim())!==tree.pin) return ['c','Код не подходит'];
+    clearHistory();
+  });
+  if(tree.pin) return check();
+  if(status!=='live') return toast('Код ещё не задан. Чтобы его задать, нужен интернет');
+  form('Придумайте код для удаления',[{k:'c',label:'Не короче 4 знаков. Код будет общим для всех телефонов',mode:'numeric',max:20}],'Сохранить код',async v=>{
+    const x=v.c.trim(); if(x.length<4) return ['c','Нужно не меньше 4 знаков'];
+    const h=await hash(x); let ok=false;
+    try{ok=(await fetch(`${DB}/bars/${code}/pin.json`,{method:'PUT',body:JSON.stringify(h)})).ok}catch(e){}
+    if(!ok) return ['c','Не удалось сохранить код. Возможно, его уже задали на другом телефоне'];
+    tree.pin=h; save(); toast('Код сохранён. История не удалена');
+  });
+}
 function clearHistory(){
+  archive();
   const ids=state.closed.map(t=>t.id), mark=v=>Object.fromEntries(ids.map(i=>[`tabs/${i}/gone`,v]));
   write(mark(true));
   const t=setTimeout(()=>write(Object.fromEntries(ids.map(i=>['tabs/'+i,null]))),7500);
-  toast(code?'История очищена у всех':'История очищена','Отменить',()=>{clearTimeout(t);write(mark(null))});
+  toast(code?'История очищена у всех, архив сохранён':'История очищена','Отменить',()=>{clearTimeout(t);write(mark(null))});
 }
 $('edit').onclick=()=>{editing=!editing;render()};
 $('sum').onclick=()=>{const y=$('bill').getBoundingClientRect().top+scrollY-document.querySelector('header').offsetHeight-8;scrollTo({top:y})};
@@ -332,9 +377,9 @@ function form(title,fields,ok,submit,remove){
   const acts=el('div',{className:'acts'},el('button',{className:'primary'},ok),el('button',{type:'button',className:'plain',onclick:()=>d.close()},'Отмена'));
   if(remove) acts.append(el('button',{type:'button',className:'plain danger',onclick:()=>{d.close();remove()}},'Удалить'));
   f.append(err,acts);
-  f.onsubmit=e=>{
+  f.onsubmit=async e=>{
     e.preventDefault(); const v={}; for(const k in ins) v[k]=ins[k].type==='checkbox'?ins[k].checked:ins[k].value;
-    d.close(); const bad=submit(v);
+    d.close(); const bad=await submit(v);
     if(bad){d.showModal();err.textContent=bad[1];ins[bad[0]].focus()}
   };
   d.replaceChildren(f); d.showModal(); ins[fields[0].k].focus();
